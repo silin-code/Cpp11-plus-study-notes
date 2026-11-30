@@ -4,6 +4,8 @@
 #include <utility>
 using namespace std;
 
+constexpr long long MOD = 1000000007;
+
 // ============================================================
 // 数论模块 · number_theory.hpp
 // ------------------------------------------------------------
@@ -362,4 +364,83 @@ inline int divisorCount(int x)
 // ------------------------------------------------------------
 inline long long inv(long long a, long long p) {
     return qpow(a, p - 2, p);
+}
+
+// ------------------------------------------------------------
+// initComb(n, fact, invFact)：组合数预处理（建两张表）
+// ------------------------------------------------------------
+//   建好之后，C(n,k) 只需 3 次乘法、O(1) 出结果。
+//       fact[i]    = i! mod p
+//       invFact[i] = (i!)⁻¹ mod p        i 的阶乘在模 p 下的逆元
+//
+// 【为什么需要"阶乘的逆元表"】
+//   C(n,k) = n! / (k! (n-k)!)  —— 有除法。
+//   模运算不能直接除，要改成乘逆元：
+//       C(n,k) ≡ fact[n] * invFact[k] * invFact[n-k]  (mod p)
+//
+// 【三步】
+//   ① 正着乘，算阶乘表
+//        fact[i] = fact[i-1] * i
+//   ② 只求【一次】逆元，就是最大的那个
+//        invFact[n] = inv(fact[n], p)
+//   ③ 倒着推出其余所有
+//        invFact[i-1] = invFact[i] * i
+//
+// 【为什么 ③ 是乘 i】
+//      i! = (i-1)! * i
+//   两边取倒数：  1/(i-1)! = 1/i! * i
+//   数字验证（不管模）：
+//      invFact[5] = 1/120
+//      invFact[4] = 1/120 * 5 = 1/24 = 1/4!   ✓
+//      invFact[3] = 1/24 * 4  = 1/6  = 1/3!   ✓
+//   如果不倒推而是每个都调 inv，就是 n 次快速幂，慢 n 倍。
+//
+// 【★ 边界：i 从 n 到 1，不能到 0】
+//   循环体写的是 invFact[i-1]：
+//       i = n   ->  算 invFact[n-1]
+//       ...
+//       i = 1   ->  算 invFact[0]
+//   如果写成 i >= 0，i=0 时就是 invFact[-1]，越界写。
+//
+//   ★ 实测过这个后果：写成 i >= 0 时，测试输出【全部正确】，但进程
+//     exit code = 0xC0000374（STATUS_HEAP_CORRUPTION，堆损坏）。
+//     原因是越界发生在最后一步，答案已经算完了，但 vector 对象头部的
+//     元数据被踩坏，退出时堆管理器检查到并终止进程。
+//     => "输出对"不等于"程序对"。跑完测试一定要看 $LASTEXITCODE 是否为 0。
+//        蓝桥杯评测机也看退出状态，答案对但段错误一样 0 分。
+//
+// 【复杂度】O(n + log p) 时间，O(n) 空间
+// ------------------------------------------------------------
+inline void initComb(int n, vector<long long>& fact, vector<long long>& invFact)
+{
+    fact.assign(n + 1, 1);          // assign 同时做"改大小"和"填值"
+    invFact.assign(n + 1, 1);
+
+    for (int i = 1; i <= n; i++)    // ① 阶乘
+    {
+        fact[i] = fact[i - 1] * i % MOD;
+    }
+
+    invFact[n] = inv(fact[n], MOD); // ② 只求一次逆元（最大的那个）
+
+    for (int i = n; i > 0; i--)     // ③ 倒推，i 到 1 为止
+    {
+        invFact[i - 1] = invFact[i] * i % MOD;
+    }
+}
+
+// ------------------------------------------------------------
+// C(n,k)：组合数 mod p，O(1)
+// ------------------------------------------------------------
+//   C(5,2)   = 10
+//   C(20,10) = 184756
+//   C(5,0) = C(5,5) = 1
+//   C(5,6) = 0            k 越界按定义返回 0
+//
+//   前提：先调用 initComb，且 n 不超过预处理的范围。
+// ------------------------------------------------------------
+inline long long C(int n, int k, const vector<long long>& fact, const vector<long long>& invFact)
+{
+    if (k < 0 || k > n) return 0;
+    return fact[n] * invFact[k] % MOD * invFact[n - k] % MOD;
 }
